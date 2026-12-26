@@ -211,11 +211,8 @@ fn build_args(
     "--tmpfs".into(),
     "/dev/shm".into(),
   ]);
-  // Need to bind /run because it allows D-Bus to work, also some apps that directly or indirectly
-  // rely on libudev may fail to access devices like gamepads if /run/udev/data is not accessible.
-  // Binding /run works but it exposes more than we need, so only bind D-Bus related paths,
-  // i.e. sandboxed apps shouldn't be able to run "DOCKER_HOST=unix:///run/docker.sock docker ps",
-  // the aforementioned command works even if --ro-bind was used.
+  // Bind the D-Bus and udev paths individually. Binding all of /run would expose sockets
+  // such as /run/docker.sock, which apps could connect to even with --ro-bind.
   // Access to /sys is needed for apps to be able to retrieve kernel and hardware information.
   let pulse_cookie = format!("{}/.config/pulse/cookie", runtime_env.home_dir);
   let pulse_socket = format!("{}/pulse/native", runtime_env.xdg_runtime_dir);
@@ -224,13 +221,15 @@ fn build_args(
     "--ro-bind".into(),
     "/run/dbus".into(),
     "/run/dbus".into(),
+    // This mount only provides udev device metadata.
+    // SDL still watches /dev/input with inotify for gamepad hotplugging,
+    // falling back to polling if inotify is unavailable.
+    "--ro-bind-try".into(),
+    "/run/udev/data".into(),
+    "/run/udev/data".into(),
     // Mount an empty writable directory as the XDG_RUNTIME_DIR because if "/run/user/USER_ID" is
     // mounted, it would expose sockets like vscode, ssh, kwallet; also needs to be writable because
     // some programs like gamescope may create lock files under this path.
-    // TODO: need more testing to see if mounting /run/udev/data makes a meaningful difference, this
-    // requires to unset SDL_JOYSTICK_DISABLE_UDEV, a game that has gamepad issues and said gamepad
-    // issues not to be related to Steam Input. The expected result is to have a previously
-    // non-working gamepad working and to have gamepad hotplugging unaffected.
     // TODO: investigate "0090:err:hid:udev_bus_init UDEV monitor creation failed" errors. Happens
     // with wine-ge-proton8-26.
     "--tmpfs".into(),
@@ -345,7 +344,9 @@ fn build_args(
     "WINE_LARGE_ADDRESS_AWARE".into(),
     "1".into(),
   ]);
-  // Allow gamepad hotplugging, otherwise network access or --share-net would be required.
+  // With --unshare-net, libudev's Netlink monitor can miss host device events.
+  // Use SDL's /dev/input watch for gamepad hotplugging, with polling as a fallback.
+  // SDL can still read udev metadata for device classification.
   args.extend([
     "--setenv".into(),
     "SDL_JOYSTICK_DISABLE_UDEV".into(),
@@ -569,6 +570,21 @@ mod tests {
       ("WAYLAND_DISPLAY".into(), "wayland-0".into()),
     ]);
     Ok((sandbox, launch, RuntimeEnv::from_map(&vars)?))
+  }
+
+  #[test]
+  fn mounts_udev_metadata_read_only_and_keeps_sdl_hotplugging() -> anyhow::Result<()> {
+    let (sandbox, launch, runtime_env) = launch_fixture()?;
+    let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
+    assert!(
+      args.windows(3)
+        .any(|args| args == ["--ro-bind-try", "/run/udev/data", "/run/udev/data"])
+    );
+    assert!(
+      args.windows(3)
+        .any(|args| args == ["--setenv", "SDL_JOYSTICK_DISABLE_UDEV", "1"])
+    );
+    Ok(())
   }
 
   #[test]
