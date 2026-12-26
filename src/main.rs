@@ -14,44 +14,7 @@ use cli::{Cli, Commands};
 async fn main() -> anyhow::Result<()> {
   let args = Cli::parse();
   match args.command {
-    Commands::Run {
-      environment,
-      volumes,
-      no_namespace_isolation,
-      user_mapping,
-      display_protocol,
-      network_mode,
-      device_access,
-      verbose,
-      upscale_mode,
-      sync_mode,
-      process_names,
-      runner_path,
-      prefix_path,
-      app_dir,
-      app_bin,
-      app_args,
-    } => {
-      invoker::run(
-        &environment,
-        &volumes,
-        no_namespace_isolation,
-        user_mapping,
-        display_protocol,
-        network_mode,
-        device_access,
-        verbose,
-        upscale_mode,
-        sync_mode,
-        process_names,
-        runner_path,
-        prefix_path,
-        app_dir,
-        app_bin,
-        app_args,
-      )
-      .await
-    }
+    Commands::Run(options) => invoker::run(options).await,
     Commands::List { category } => list::list(category),
     Commands::Wait {
       process_names,

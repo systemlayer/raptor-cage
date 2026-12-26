@@ -93,3 +93,33 @@ pub struct LaunchConfig {
   /// Optional Wine sync mode.
   pub sync_mode: Option<SyncMode>,
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn resolves_native_wine_and_shell_launches() {
+    let app_dir = Some("/games".to_string());
+    let args = Some(vec!["--fullscreen".into(), "level".into()]);
+    for (binary, program, expected) in [
+      ("game", "game", vec!["--fullscreen", "level"]),
+      ("game.exe", "wine", vec!["game.exe", "--fullscreen", "level"]),
+    ] {
+      let params =
+        LaunchParams::from_options(true, app_dir.clone(), Some(binary.into()), args.clone(), None);
+      let LaunchParams::AppDirWithCommand {
+        app_bin, app_args, ..
+      } = params
+      else {
+        panic!("app directory and binary should select a command");
+      };
+      assert_eq!(app_bin, program);
+      assert_eq!(app_args, expected);
+    }
+    let shell = LaunchParams::from_options(true, app_dir, None, None, None);
+    assert!(matches!(shell, LaunchParams::AppDirOnly { .. }));
+    let shell = LaunchParams::from_options(true, None, None, None, None);
+    assert!(matches!(shell, LaunchParams::Unconfigured));
+  }
+}
