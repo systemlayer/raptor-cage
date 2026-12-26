@@ -41,7 +41,7 @@ sudo install -Dm755 rcage "/usr/local/bin/rcage"
 
 ## Usage
 
-> ⚠️ Network access is denied by default. Use `--network-mode` to change it
+> ⚠️ Network access is denied by default, use `--network-mode` to change it
 
 ### Command line examples
 
@@ -131,18 +131,9 @@ raptor-cage uses Bubblewrap (`bwrap`) to create its sandboxes. You can use Bubbl
 
 Steam is not required to launch games with raptor-cage. The project aims to let you sandbox games without relying on proprietary launchers. Your computer belongs to you; a storefront shouldn't get to dictate how you use it.
 
-### Why does the Arch Linux package depend on Steam?
+### How does the Arch Linux package provide dependencies for Wine and Proton?
 
-The `steam` package provides dependencies needed by Wine/Proton games. The raptor-cage package uses it as a convenient way to install those libraries. To manage the dependencies yourself, install the raptor-cage binary manually instead.
-
-### How do I hide Steam icons on Arch Linux?
-
-To exclude Steam's launchers when installing the dependency, add the following setting to `/etc/pacman.conf`:
-
-```conf
-# /etc/pacman.conf
-NoExtract = usr/bin/steam usr/bin/steamdeps usr/lib/steam/steam.desktop usr/share/applications/steam.desktop
-```
+The package manager installs the libraries listed in `packaging/PKGBUILD`, including 32-bit graphics libraries. If you install the binary manually, you'll need to install the libraries your games require yourself.
 
 ### Do I still need the Steam dependencies on Manjaro?
 
@@ -195,7 +186,10 @@ cargo audit
 cargo update
 
 # Check for dependency version updates (Cargo.toml).
-cargo upgrade --dry-run
+cargo upgrade --dry-run --verbose
+
+# Sync "depends" and "depends_x86_64" in packaging/PKGBUILD with Arch Linux's Steam package.
+python3 scripts/sync_dependencies.py
 ```
 
 ### Internal branch-pushing workflow
@@ -226,7 +220,7 @@ git push origin HEAD:dev/new-feature
   * Test with `DRI_PRIME=1 glxinfo | grep -E "OpenGL (vendor|renderer)"`. The GPU may initially be powered off; subsequent launches should be faster.
   * The [`prime-run` script](https://gitlab.archlinux.org/archlinux/packaging/packages/nvidia-prime/-/blob/main/prime-run?ref_type=heads) sets these variables.
 * Create a `.deb` package that depends on Steam libraries, similar to Arch's `steam` package (see [Ubuntu Steam packages](https://packages.ubuntu.com/search?keywords=steam&searchon=names&suite=noble&section=all)).
-* Fork the `steam` package to keep only its dependencies, and add GitHub Actions to check for updates and deploy to the AUR. This would avoid the `pacman.conf` workaround described in the FAQ. The previously used `steam-native-runtime` package was removed from Arch's official packages in early 2026. It included only the needed dependencies, while `steam` includes extras such as `steam-devices` and `zenity`.
+* Use GitHub Actions to check for changes to Steam's dependencies, run the sync script, and publish updates to the AUR.
 * Add an overlay filesystem over the game directory to allow writes without changing the underlying files, as an alternative to `:rw`.
 
 ## License
