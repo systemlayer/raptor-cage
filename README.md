@@ -206,9 +206,6 @@ git push origin HEAD:dev/new-feature
 
 * Test with pure 64-bit Wine (see the [Arch Linux transition announcement](https://archlinux.org/news/transition-to-the-new-wow64-wine-and-wine-staging/) and [Wine 9.0 WoW64 notes](https://gitlab.winehq.org/wine/wine/-/releases/wine-9.0#wow64)).
 * Implement Bash autocompletion for prefix and runner names detected in Bottles. Consider using [clap_complete](https://crates.io/crates/clap_complete).
-* Add an `integrate` subcommand to create integrations, such as `.desktop` shortcuts and Heroic launcher entries.
-* Add a `kill` subcommand to terminate all processes in a sandbox by connecting to an existing Bubblewrap container.
-* Have the `integrate` subcommand extract the executable's icon for `.desktop` shortcuts, using either a small Windows executable that calls the Win32 API or `wrestool` on Linux.
 * Add NTSYNC support (see [Linux 6.14 NTSYNC coverage](https://www.phoronix.com/news/Linux-6.14-Char-Misc-NTSYNC)).
 * Add a `--gpu` option (an enum with a default value) to force use of the dedicated GPU. See also:
   * https://wiki.archlinux.org/title/PRIME#Configure_applications_to_render_using_GPU
@@ -220,7 +217,8 @@ git push origin HEAD:dev/new-feature
   * Test with `DRI_PRIME=1 glxinfo | grep -E "OpenGL (vendor|renderer)"`. The GPU may initially be powered off; subsequent launches should be faster.
   * The [`prime-run` script](https://gitlab.archlinux.org/archlinux/packaging/packages/nvidia-prime/-/blob/main/prime-run?ref_type=heads) sets these variables.
 * Create a `.deb` package that depends on Steam libraries, similar to Arch's `steam` package (see [Ubuntu Steam packages](https://packages.ubuntu.com/search?keywords=steam&searchon=names&suite=noble&section=all)).
-* Use GitHub Actions to check for changes to Steam's dependencies, run the sync script, and publish updates to the AUR.
+* Add a weekly GitHub Actions workflow that runs `scripts/sync_dependencies.py` to sync the dependencies in `packaging/PKGBUILD` with Arch Linux's Steam package. Open a pull request if the script changes the local PKGBUILD.
+* Consider using `dbus-proxy` to improve sandbox isolation.
 * Add an overlay filesystem over the game directory to allow writes without changing the underlying files, as an alternative to `:rw`.
 
 ## License
