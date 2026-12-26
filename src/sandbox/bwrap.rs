@@ -436,6 +436,7 @@ fn build_args(
     "--setenv".into(),
     "TERM".into(),
     runtime_env.term.clone(),
+    "--".into(),
     runtime_env.shell.clone(),
   ];
   // Mount the app directory before additional volumes so volume mappings can override paths inside
@@ -466,6 +467,7 @@ fn build_args(
     LaunchParams::AppDirWithCommand {
       app_bin, app_args, ..
     } => {
+      args.push("--".into());
       args.push(app_bin.to_owned());
       args.extend(app_args.clone());
     }
@@ -511,7 +513,7 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
   Err(anyhow::anyhow!("the bwrap command exited unsuccessfully: {status}"))
 }
 
-/// Checks device binding arguments and temporary-file ownership during argument preparation.
+/// Checks Bubblewrap argument preparation and temporary-file ownership.
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -542,8 +544,8 @@ mod tests {
     assert_eq!(error.to_string(), format!("device path is not valid UTF-8: {}", device.display()));
   }
 
-  #[test]
-  fn prepared_args_keep_empty_file_alive_until_handle_is_dropped() -> anyhow::Result<()> {
+  /// Provides a minimal Wayland configuration for argument tests.
+  fn launch_fixture() -> anyhow::Result<(SandboxConfig, LaunchConfig, RuntimeEnv)> {
     let sandbox = SandboxConfig {
       namespace_isolation: true,
       user_mapping: UserMapping::None,
@@ -566,7 +568,44 @@ mod tests {
       ("PATH".into(), "/usr/bin:/bin".into()),
       ("WAYLAND_DISPLAY".into(), "wayland-0".into()),
     ]);
-    let runtime_env = RuntimeEnv::from_map(&vars)?;
+    Ok((sandbox, launch, RuntimeEnv::from_map(&vars)?))
+  }
+
+  #[test]
+  fn separates_bwrap_options_from_executable_in_all_launch_modes() -> anyhow::Result<()> {
+    let (sandbox, mut launch, runtime_env) = launch_fixture()?;
+    let shell_tail = [
+      "--setenv",
+      "TERM",
+      &runtime_env.term,
+      "--",
+      &runtime_env.shell,
+    ];
+    for params in [
+      LaunchParams::Unconfigured,
+      LaunchParams::AppDirOnly {
+        read_only: true,
+        app_dir: "/games".into(),
+      },
+    ] {
+      launch.launch_params = params;
+      let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
+      assert_eq!(args[args.len() - shell_tail.len()..], shell_tail);
+    }
+    launch.launch_params = LaunchParams::AppDirWithCommand {
+      read_only: true,
+      app_dir: "/games".into(),
+      app_bin: "-game".into(),
+      app_args: vec!["--help".into(), "level".into()],
+    };
+    let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
+    assert_eq!(args[args.len() - 4..], ["--", "-game", "--help", "level"]);
+    Ok(())
+  }
+
+  #[test]
+  fn prepared_args_keep_empty_file_alive_until_handle_is_dropped() -> anyhow::Result<()> {
+    let (sandbox, launch, runtime_env) = launch_fixture()?;
     let (args, file) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
     let path = file.path().to_owned();
     assert!(
