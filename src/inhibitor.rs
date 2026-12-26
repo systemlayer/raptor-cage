@@ -1,5 +1,5 @@
 use anyhow::Context;
-use zbus::{Connection, zvariant::OwnedFd};
+use zbus::{Connection, OwnedFd};
 
 /// Requests idle inhibition for this application until its descriptor is closed.
 const INHIBIT_ARGS: (&str, &str, &str, &str) = (
@@ -51,9 +51,9 @@ mod tests {
 
   #[test]
   fn inhibition_request_round_trips_through_zbus() -> anyhow::Result<()> {
-    let message = zbus::Message::method_call("/org/freedesktop/login1", "Inhibit")?
-      .interface("org.freedesktop.login1.Manager")?
-      .destination("org.freedesktop.login1")?
+    let message = zbus::Message::method_call("/org/freedesktop/login1", "Inhibit")
+      .interface("org.freedesktop.login1.Manager")
+      .destination("org.freedesktop.login1")
       .build(&INHIBIT_ARGS)?;
     let args: (String, String, String, String) = message.body().deserialize()?;
     assert_eq!(

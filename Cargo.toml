@@ -8,19 +8,19 @@ license = "MIT"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive"] }
-globset = "0.4.20"
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+globset = "0.4.22"
 procfs = "0.18.0"
-rand = "0.10.3"
+rand = "0.10.5"
 # The sole direct regex usage (the placeholder pattern in placeholder.rs) uses explicit ASCII
 # ranges, so no regex Unicode features are needed.
-regex = { version = "1.13.1", default-features = false, features = ["std", "perf"] }
-serde = { version = "1.0.229", features = ["derive"] }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf"] }
+serde = { version = "1.0.230", features = ["derive"] }
 tempfile = "3.27.0"
-toml = "1.1.6"
-tokio = { version = "1.53.2", features = ["full"] }
-zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
+toml = "1.2.3"
+tokio = { version = "1.55.0", features =  ["macros", "rt-multi-thread"] }
+zbus = { version = "6.9.0", default-features = false, features = ["tokio", "proxy"] }
 
 [profile.release]
 codegen-units = 1
