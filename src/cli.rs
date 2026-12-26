@@ -16,10 +16,10 @@ pub enum Commands {
   #[command(arg_required_else_help = true)]
   Run {
     /// Environment variable overrides.
-    #[arg(short = 'e', long = "setenv", value_name="KEY=VALUE", action = ArgAction::Append)]
+    #[arg(short = 'e', long = "setenv", value_name = "KEY=VALUE", action = ArgAction::Append)]
     environment: Vec<String>,
     /// Additional mount points.
-    #[arg(short = 'v', long = "volume", value_name="PATH", action = ArgAction::Append)]
+    #[arg(short = 'v', long = "volume", value_name = "PATH", action = ArgAction::Append)]
     volumes: Vec<String>,
     /// Disable namespace isolation.
     #[arg(long, default_value = "false")]
@@ -51,7 +51,7 @@ pub enum Commands {
     /// Print additional troubleshooting information.
     #[arg(long, default_value = "false")]
     verbose: bool,
-    /// One of none, dlss, fsr:mode:stre.
+    /// Use `none`, `dlss`, or `fsr:mode:strength`.
     #[arg(long, value_name = "MODE", default_value = "none", value_parser)]
     upscale_mode: UpscaleMode,
     /// Configure Wine sync mode.

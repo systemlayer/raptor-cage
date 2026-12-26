@@ -577,11 +577,13 @@ mod tests {
     let (sandbox, launch, runtime_env) = launch_fixture()?;
     let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
     assert!(
-      args.windows(3)
+      args
+        .windows(3)
         .any(|args| args == ["--ro-bind-try", "/run/udev/data", "/run/udev/data"])
     );
     assert!(
-      args.windows(3)
+      args
+        .windows(3)
         .any(|args| args == ["--setenv", "SDL_JOYSTICK_DISABLE_UDEV", "1"])
     );
     Ok(())
