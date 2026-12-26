@@ -41,7 +41,7 @@ sudo install -Dm755 rcage "/usr/local/bin/rcage"
 
 ## Usage
 
-> ⚠️ Network access is denied by default. Use `--network-mode` to change it
+> ⚠️ Network access is denied by default, use `--network-mode` to change it
 
 ### Command line examples
 
@@ -131,18 +131,9 @@ raptor-cage uses Bubblewrap (`bwrap`) to create its sandboxes. You can use Bubbl
 
 Steam is not required to launch games with raptor-cage. The project aims to let you sandbox games without relying on proprietary launchers. Your computer belongs to you; a storefront shouldn't get to dictate how you use it.
 
-### Why does the Arch Linux package depend on Steam?
+### How does the Arch Linux package provide dependencies for Wine and Proton?
 
-The `steam` package provides dependencies needed by Wine/Proton games. The raptor-cage package uses it as a convenient way to install those libraries. To manage the dependencies yourself, install the raptor-cage binary manually instead.
-
-### How do I hide Steam icons on Arch Linux?
-
-To exclude Steam's launchers when installing the dependency, add the following setting to `/etc/pacman.conf`:
-
-```conf
-# /etc/pacman.conf
-NoExtract = usr/bin/steam usr/bin/steamdeps usr/lib/steam/steam.desktop usr/share/applications/steam.desktop
-```
+The package manager installs the libraries listed in `packaging/PKGBUILD`, including 32-bit graphics libraries. If you install the binary manually, you'll need to install the libraries your games require yourself.
 
 ### Do I still need the Steam dependencies on Manjaro?
 
@@ -195,7 +186,10 @@ cargo audit
 cargo update
 
 # Check for dependency version updates (Cargo.toml).
-cargo upgrade --dry-run
+cargo upgrade --dry-run --verbose
+
+# Sync "depends" and "depends_x86_64" in packaging/PKGBUILD with Arch Linux's Steam package.
+python3 scripts/sync_dependencies.py
 ```
 
 ### Internal branch-pushing workflow
@@ -212,9 +206,6 @@ git push origin HEAD:dev/new-feature
 
 * Test with pure 64-bit Wine (see the [Arch Linux transition announcement](https://archlinux.org/news/transition-to-the-new-wow64-wine-and-wine-staging/) and [Wine 9.0 WoW64 notes](https://gitlab.winehq.org/wine/wine/-/releases/wine-9.0#wow64)).
 * Implement Bash autocompletion for prefix and runner names detected in Bottles. Consider using [clap_complete](https://crates.io/crates/clap_complete).
-* Add an `integrate` subcommand to create integrations, such as `.desktop` shortcuts and Heroic launcher entries.
-* Add a `kill` subcommand to terminate all processes in a sandbox by connecting to an existing Bubblewrap container.
-* Have the `integrate` subcommand extract the executable's icon for `.desktop` shortcuts, using either a small Windows executable that calls the Win32 API or `wrestool` on Linux.
 * Add NTSYNC support (see [Linux 6.14 NTSYNC coverage](https://www.phoronix.com/news/Linux-6.14-Char-Misc-NTSYNC)).
 * Add a `--gpu` option (an enum with a default value) to force use of the dedicated GPU. See also:
   * https://wiki.archlinux.org/title/PRIME#Configure_applications_to_render_using_GPU
@@ -226,7 +217,8 @@ git push origin HEAD:dev/new-feature
   * Test with `DRI_PRIME=1 glxinfo | grep -E "OpenGL (vendor|renderer)"`. The GPU may initially be powered off; subsequent launches should be faster.
   * The [`prime-run` script](https://gitlab.archlinux.org/archlinux/packaging/packages/nvidia-prime/-/blob/main/prime-run?ref_type=heads) sets these variables.
 * Create a `.deb` package that depends on Steam libraries, similar to Arch's `steam` package (see [Ubuntu Steam packages](https://packages.ubuntu.com/search?keywords=steam&searchon=names&suite=noble&section=all)).
-* Fork the `steam` package to keep only its dependencies, and add GitHub Actions to check for updates and deploy to the AUR. This would avoid the `pacman.conf` workaround described in the FAQ. The previously used `steam-native-runtime` package was removed from Arch's official packages in early 2026. It included only the needed dependencies, while `steam` includes extras such as `steam-devices` and `zenity`.
+* Add a weekly GitHub Actions workflow that runs `scripts/sync_dependencies.py` to sync the dependencies in `packaging/PKGBUILD` with Arch Linux's Steam package. Open a pull request if the script changes the local PKGBUILD.
+* Consider using `dbus-proxy` to improve sandbox isolation.
 * Add an overlay filesystem over the game directory to allow writes without changing the underlying files, as an alternative to `:rw`.
 
 ## License

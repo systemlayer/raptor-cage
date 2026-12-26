@@ -4,15 +4,14 @@ RUN rm /etc/sudoers.d/vscode
 
 RUN apt-get update &&\
     export DEBIAN_FRONTEND=noninteractive &&\
-    apt-get install -y neovim tmux &&\
+    apt-get install -y neovim &&\
     apt-get clean &&\
     rm -rf /var/lib/apt/lists/*
 
 # Temporarily switch user to install utilities.
 USER vscode
 RUN cargo install cargo-audit cargo-edit
-RUN printf 'set -g mouse on\n' > ~/.tmux.conf &&\
-    printf '\nPS1="${PS1::-2}\\n$ "\nexport EDITOR=nvim\n' >> ~/.bashrc
+RUN printf '\nPS1="${PS1::-2}\\n$ "\nexport EDITOR=nvim\n' >> ~/.bashrc
 # Go back to the default Dockerfile user (can be checked with "whoami" during
 # build), terminal and other processes will still run as vscode.
 USER root
@@ -35,9 +34,12 @@ RUN printf '%s\n' \
         '[features]' \
         'memories = false' \
         'daemon_auto_start = false' \
+        'mentions_v2 = false' \
         '[memories]' \
         'generate_memories = false' \
         'use_memories = false' \
         '[analytics]' \
         'enabled = false' \
+        '[tui]' \
+        'mouse_scroll_speed = 3.0' \
         > /usr/local/share/codex/config.toml

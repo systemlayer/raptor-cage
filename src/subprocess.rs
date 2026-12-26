@@ -147,6 +147,6 @@ pub fn run(
   );
   let num_processes = process_names.len();
   wait_for_processes_to_exit(process_names)?;
-  eprintln!("Finished waiting for {} process(es)", num_processes);
+  eprintln!("Finished waiting for {} process(es).", num_processes);
   Ok(())
 }

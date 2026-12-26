@@ -15,7 +15,9 @@ use tempfile::NamedTempFile;
 
 fn current_timestamp_hex() -> String {
   let start = std::time::SystemTime::now();
-  let since_epoch = start.duration_since(std::time::UNIX_EPOCH).unwrap();
+  let since_epoch = start
+    .duration_since(std::time::UNIX_EPOCH)
+    .expect("time should be after the Unix epoch");
   let seconds = since_epoch.as_secs();
   format!("{:x}", seconds)
 }
@@ -26,7 +28,7 @@ fn get_device_bind_args(devices: &[PathBuf]) -> anyhow::Result<Vec<String>> {
   for device in devices {
     let path = device
       .to_str()
-      .with_context(|| format!("device path is not valid utf-8: {}", device.display()))?;
+      .with_context(|| format!("device path is not valid UTF-8: {}", device.display()))?;
     args.extend(["--dev-bind".to_owned(), path.to_owned(), path.to_owned()]);
   }
   Ok(args)
@@ -209,11 +211,8 @@ fn build_args(
     "--tmpfs".into(),
     "/dev/shm".into(),
   ]);
-  // Need to bind /run because it allows D-Bus to work, also some apps that directly or indirectly
-  // rely on libudev may fail to access devices like gamepads if /run/udev/data is not accessible.
-  // Binding /run works but it exposes more than we need, so only bind D-Bus related paths,
-  // i.e. sandboxed apps shouldn't be able to run "DOCKER_HOST=unix:///run/docker.sock docker ps",
-  // the aforementioned command works even if --ro-bind was used.
+  // Bind the D-Bus and udev paths individually. Binding all of /run would expose sockets
+  // such as /run/docker.sock, which apps could connect to even with --ro-bind.
   // Access to /sys is needed for apps to be able to retrieve kernel and hardware information.
   let pulse_cookie = format!("{}/.config/pulse/cookie", runtime_env.home_dir);
   let pulse_socket = format!("{}/pulse/native", runtime_env.xdg_runtime_dir);
@@ -222,13 +221,15 @@ fn build_args(
     "--ro-bind".into(),
     "/run/dbus".into(),
     "/run/dbus".into(),
+    // This mount only provides udev device metadata.
+    // SDL still watches /dev/input with inotify for gamepad hotplugging,
+    // falling back to polling if inotify is unavailable.
+    "--ro-bind-try".into(),
+    "/run/udev/data".into(),
+    "/run/udev/data".into(),
     // Mount an empty writable directory as the XDG_RUNTIME_DIR because if "/run/user/USER_ID" is
     // mounted, it would expose sockets like vscode, ssh, kwallet; also needs to be writable because
     // some programs like gamescope may create lock files under this path.
-    // TODO: need more testing to see if mounting /run/udev/data makes a meaningful difference, this
-    // requires to unset SDL_JOYSTICK_DISABLE_UDEV, a game that has gamepad issues and said gamepad
-    // issues not to be related to Steam Input. The expected result is to have a previously
-    // non-working gamepad working and to have gamepad hotplugging unaffected.
     // TODO: investigate "0090:err:hid:udev_bus_init UDEV monitor creation failed" errors. Happens
     // with wine-ge-proton8-26.
     "--tmpfs".into(),
@@ -295,7 +296,10 @@ fn build_args(
       "--tmpfs".into(),
       "/opt".into(),
       "--ro-bind".into(),
-      runner_path.to_str().context("bad runner path")?.into(),
+      runner_path
+        .to_str()
+        .with_context(|| format!("runner path is not valid UTF-8: {}", runner_path.display()))?
+        .into(),
       INNER_WINE_ROOT.into(),
     ]);
   }
@@ -304,7 +308,11 @@ fn build_args(
   if let Some(prefix_info) = &launch_config.prefix_info {
     args.extend([
       "--bind".into(),
-      prefix_info.path.to_str().context("bad prefix path")?.into(),
+      prefix_info
+        .path
+        .to_str()
+        .with_context(|| format!("prefix path is not valid UTF-8: {}", prefix_info.path.display()))?
+        .into(),
       INNER_WINE_PREFIX.into(),
     ]);
   }
@@ -336,7 +344,9 @@ fn build_args(
     "WINE_LARGE_ADDRESS_AWARE".into(),
     "1".into(),
   ]);
-  // Allow gamepad hotplugging, otherwise network access or --share-net would be required.
+  // With --unshare-net, libudev's Netlink monitor can miss host device events.
+  // Use SDL's /dev/input watch for gamepad hotplugging, with polling as a fallback.
+  // SDL can still read udev metadata for device classification.
   args.extend([
     "--setenv".into(),
     "SDL_JOYSTICK_DISABLE_UDEV".into(),
@@ -427,6 +437,7 @@ fn build_args(
     "--setenv".into(),
     "TERM".into(),
     runtime_env.term.clone(),
+    "--".into(),
     runtime_env.shell.clone(),
   ];
   // Mount the app directory before additional volumes so volume mappings can override paths inside
@@ -457,6 +468,7 @@ fn build_args(
     LaunchParams::AppDirWithCommand {
       app_bin, app_args, ..
     } => {
+      args.push("--".into());
       args.push(app_bin.to_owned());
       args.extend(app_args.clone());
     }
@@ -471,11 +483,10 @@ pub fn prepare_args(
   mount_mappings: &[MountMapping],
 ) -> anyhow::Result<(Vec<String>, NamedTempFile)> {
   // Temporary file will be automatically removed when variable goes out of scope.
-  let temp_file = NamedTempFile::new()?;
-  let temp_file_path = temp_file
-    .path()
-    .to_str()
-    .context("could not get temporary file path")?;
+  let temp_file = NamedTempFile::new().context("could not create temporary file for bwrap")?;
+  let temp_file_path = temp_file.path().to_str().with_context(|| {
+    format!("temporary file path is not valid UTF-8: {}", temp_file.path().display())
+  })?;
   let args =
     build_args(sandbox_config, launch_config, runtime_env, mount_mappings, temp_file_path)?;
   Ok((args, temp_file))
@@ -495,15 +506,15 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     .stdout(Stdio::inherit())
     .stderr(Stdio::inherit())
     .spawn()
-    .map_err(|e| anyhow::anyhow!("could not spawn bwrap: {}", e))?;
-  let status = cmd.wait()?;
+    .context("could not spawn bwrap")?;
+  let status = cmd.wait().context("could not wait for bwrap")?;
   if status.success() {
     return Ok(());
   }
-  Err(anyhow::anyhow!("the bwrap command exited with non-zero exit code"))
+  Err(anyhow::anyhow!("the bwrap command exited unsuccessfully: {status}"))
 }
 
-/// Checks device binding arguments and temporary-file ownership during argument preparation.
+/// Checks Bubblewrap argument preparation and temporary-file ownership.
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -531,11 +542,11 @@ mod tests {
   fn device_bind_args_reject_non_utf8_paths() {
     let device = PathBuf::from(OsStr::from_bytes(b"/dev/nvidia\xff"));
     let error = get_device_bind_args(&[device.clone()]).unwrap_err();
-    assert_eq!(error.to_string(), format!("device path is not valid utf-8: {}", device.display()));
+    assert_eq!(error.to_string(), format!("device path is not valid UTF-8: {}", device.display()));
   }
 
-  #[test]
-  fn prepared_args_keep_empty_file_alive_until_handle_is_dropped() -> anyhow::Result<()> {
+  /// Provides a minimal Wayland configuration for argument tests.
+  fn launch_fixture() -> anyhow::Result<(SandboxConfig, LaunchConfig, RuntimeEnv)> {
     let sandbox = SandboxConfig {
       namespace_isolation: true,
       user_mapping: UserMapping::None,
@@ -558,7 +569,61 @@ mod tests {
       ("PATH".into(), "/usr/bin:/bin".into()),
       ("WAYLAND_DISPLAY".into(), "wayland-0".into()),
     ]);
-    let runtime_env = RuntimeEnv::from_map(&vars)?;
+    Ok((sandbox, launch, RuntimeEnv::from_map(&vars)?))
+  }
+
+  #[test]
+  fn mounts_udev_metadata_read_only_and_keeps_sdl_hotplugging() -> anyhow::Result<()> {
+    let (sandbox, launch, runtime_env) = launch_fixture()?;
+    let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
+    assert!(
+      args
+        .windows(3)
+        .any(|args| args == ["--ro-bind-try", "/run/udev/data", "/run/udev/data"])
+    );
+    assert!(
+      args
+        .windows(3)
+        .any(|args| args == ["--setenv", "SDL_JOYSTICK_DISABLE_UDEV", "1"])
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn separates_bwrap_options_from_executable_in_all_launch_modes() -> anyhow::Result<()> {
+    let (sandbox, mut launch, runtime_env) = launch_fixture()?;
+    let shell_tail = [
+      "--setenv",
+      "TERM",
+      &runtime_env.term,
+      "--",
+      &runtime_env.shell,
+    ];
+    for params in [
+      LaunchParams::Unconfigured,
+      LaunchParams::AppDirOnly {
+        read_only: true,
+        app_dir: "/games".into(),
+      },
+    ] {
+      launch.launch_params = params;
+      let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
+      assert_eq!(args[args.len() - shell_tail.len()..], shell_tail);
+    }
+    launch.launch_params = LaunchParams::AppDirWithCommand {
+      read_only: true,
+      app_dir: "/games".into(),
+      app_bin: "-game".into(),
+      app_args: vec!["--help".into(), "level".into()],
+    };
+    let (args, _) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
+    assert_eq!(args[args.len() - 4..], ["--", "-game", "--help", "level"]);
+    Ok(())
+  }
+
+  #[test]
+  fn prepared_args_keep_empty_file_alive_until_handle_is_dropped() -> anyhow::Result<()> {
+    let (sandbox, launch, runtime_env) = launch_fixture()?;
     let (args, file) = prepare_args(&sandbox, &launch, &runtime_env, &[])?;
     let path = file.path().to_owned();
     assert!(

@@ -1,14 +1,14 @@
 use crate::{
+  cli::RunOptions,
   config, inhibitor,
   sandbox::{
     bottles, bwrap,
-    config::{DeviceAccess, DisplayProtocol, NetworkMode, SandboxConfig},
+    config::SandboxConfig,
     launch::{LaunchConfig, LaunchParams},
     mount::{MountConfig, MountMapping},
     paths::{INNER_APP_DIR, INNER_WINE_PREFIX},
     placeholder::replace_placeholders,
-    user_mapping::UserMapping,
-    wine::{SyncMode, UpscaleMode, WinePrefixInfo},
+    wine::WinePrefixInfo,
   },
   system::env::{RuntimeEnv, get_env_var},
 };
@@ -244,24 +244,26 @@ mod tests {
   }
 }
 
-pub async fn run(
-  environment: &[String],
-  volumes: &[String],
-  no_namespace_isolation: bool,
-  user_mapping: UserMapping,
-  display_protocol: DisplayProtocol,
-  network_mode: NetworkMode,
-  device_access: DeviceAccess,
-  verbose: bool,
-  upscale_mode: UpscaleMode,
-  sync_mode: SyncMode,
-  process_names: Option<Vec<String>>,
-  runner_path: Option<PathBuf>,
-  prefix_path: Option<PathBuf>,
-  app_dir: Option<String>,
-  app_bin: Option<String>,
-  app_args: Option<Vec<String>>,
-) -> anyhow::Result<()> {
+/// Prepare and launch the sandbox with the resolved run options.
+pub async fn run(options: RunOptions) -> anyhow::Result<()> {
+  let RunOptions {
+    environment,
+    volumes,
+    no_namespace_isolation,
+    user_mapping,
+    display_protocol,
+    network_mode,
+    device_access,
+    verbose,
+    upscale_mode,
+    sync_mode,
+    process_names,
+    runner_path,
+    prefix_path,
+    app_dir,
+    app_bin,
+    app_args,
+  } = options;
   if runner_path.as_ref().xor(prefix_path.as_ref()).is_some() {
     anyhow::bail!("either both runner and prefix paths are required, or neither");
   }
@@ -308,12 +310,12 @@ pub async fn run(
     runtime_env.user_name.clone_from(&prefix_info.user);
   }
   runtime_env.overrides = Some(env_overrides);
-  let mount_mappings = parse_mappings(volumes, &placeholder_values)?;
+  let mount_mappings = parse_mappings(&volumes, &placeholder_values)?;
   // Inhibit the system so screen does not dim while running a game, inhibition will be
   // automatically released when inhibit_handle is dropped.
   let inhibit_handle = inhibitor::inhibit_idle().await;
   if let Err(inhibit_error) = &inhibit_handle {
-    eprintln!("Inhibition failed: {}", inhibit_error);
+    eprintln!("idle inhibition failed: {}", inhibit_error);
   }
   // Need to prefix _temp_file to acknowledge is not being used, if "_" is used alone, it will be
   // dropped immediately, thus the temporary file will be removed.
