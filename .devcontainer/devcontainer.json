@@ -6,8 +6,8 @@
 	"dockerFile": "Dockerfile",
 	"build": {
 		"args": {
-			"CODEX_URL": "https://raw.githubusercontent.com/openai/codex/refs/tags/rust-v0.146.0/scripts/install/install.sh",
-			"CODEX_SHA256": "ba92dd27e5c06f0d3bbc58bfa4b9cfb6599cd2742fbb1f92a2765e6c07dedb5a",
+			"CODEX_URL": "https://raw.githubusercontent.com/openai/codex/refs/tags/rust-v0.164.0/scripts/install/install.sh",
+			"CODEX_SHA256": "95d14ccaba915e52a3f0cc590638ca5ac510086ff6a23dc9ac9f77e957403a93",
 			// Even if Rust compiler tries to make the final applications as statically linked as
 			// possible, some crates (like reqwest) depend on external libraries like OpenSSL, this can be
 			// "fixed" by using a vendored OpenSSL (see Cargo.toml); however, the vendored OpenSSL will
@@ -16,7 +16,7 @@
 			// container without cache).
 			// Variant syntax is CONTAINER_VERSION-RUST_VERSION-BASE_OS.
 			// To update container see https://github.com/devcontainers/images/tree/main/src/rust.
-			"VARIANT": "2-1-trixie"
+			"VARIANT": "2.1.7-1-trixie"
 		}
 	},
 	// Use 'mounts' to make the cargo cache persistent in a Docker Volume.
