@@ -1,4 +1,4 @@
-FROM rust:1.98.1-slim-trixie
+FROM rust:1.100.1-slim-trixie
 
 RUN useradd -m -d /builder -s /bin/bash builder
 ENV USER=builder HOME=/builder
