@@ -313,7 +313,7 @@ pub async fn run(
   // automatically released when inhibit_handle is dropped.
   let inhibit_handle = inhibitor::inhibit_idle().await;
   if let Err(inhibit_error) = &inhibit_handle {
-    eprintln!("Inhibition failed: {}", inhibit_error);
+    eprintln!("idle inhibition failed: {}", inhibit_error);
   }
   // Need to prefix _temp_file to acknowledge is not being used, if "_" is used alone, it will be
   // dropped immediately, thus the temporary file will be removed.

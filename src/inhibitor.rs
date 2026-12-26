@@ -5,7 +5,7 @@ use zbus::{Connection, zvariant::OwnedFd};
 const INHIBIT_ARGS: (&str, &str, &str, &str) = (
   "idle",                 // What
   env!("CARGO_PKG_NAME"), // Who
-  "Running Game",         // Why
+  "Game running",         // Why
   "block",                // Mode
 );
 
@@ -58,7 +58,7 @@ mod tests {
     let args: (String, String, String, String) = message.body().deserialize()?;
     assert_eq!(
       args,
-      ("idle".into(), env!("CARGO_PKG_NAME").into(), "Running Game".into(), "block".into())
+      ("idle".into(), env!("CARGO_PKG_NAME").into(), "Game running".into(), "block".into())
     );
     Ok(())
   }

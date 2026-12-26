@@ -15,7 +15,9 @@ use tempfile::NamedTempFile;
 
 fn current_timestamp_hex() -> String {
   let start = std::time::SystemTime::now();
-  let since_epoch = start.duration_since(std::time::UNIX_EPOCH).unwrap();
+  let since_epoch = start
+    .duration_since(std::time::UNIX_EPOCH)
+    .expect("time should be after the Unix epoch");
   let seconds = since_epoch.as_secs();
   format!("{:x}", seconds)
 }
@@ -26,7 +28,7 @@ fn get_device_bind_args(devices: &[PathBuf]) -> anyhow::Result<Vec<String>> {
   for device in devices {
     let path = device
       .to_str()
-      .with_context(|| format!("device path is not valid utf-8: {}", device.display()))?;
+      .with_context(|| format!("device path is not valid UTF-8: {}", device.display()))?;
     args.extend(["--dev-bind".to_owned(), path.to_owned(), path.to_owned()]);
   }
   Ok(args)
@@ -295,7 +297,10 @@ fn build_args(
       "--tmpfs".into(),
       "/opt".into(),
       "--ro-bind".into(),
-      runner_path.to_str().context("bad runner path")?.into(),
+      runner_path
+        .to_str()
+        .with_context(|| format!("runner path is not valid UTF-8: {}", runner_path.display()))?
+        .into(),
       INNER_WINE_ROOT.into(),
     ]);
   }
@@ -304,7 +309,11 @@ fn build_args(
   if let Some(prefix_info) = &launch_config.prefix_info {
     args.extend([
       "--bind".into(),
-      prefix_info.path.to_str().context("bad prefix path")?.into(),
+      prefix_info
+        .path
+        .to_str()
+        .with_context(|| format!("prefix path is not valid UTF-8: {}", prefix_info.path.display()))?
+        .into(),
       INNER_WINE_PREFIX.into(),
     ]);
   }
@@ -471,11 +480,10 @@ pub fn prepare_args(
   mount_mappings: &[MountMapping],
 ) -> anyhow::Result<(Vec<String>, NamedTempFile)> {
   // Temporary file will be automatically removed when variable goes out of scope.
-  let temp_file = NamedTempFile::new()?;
-  let temp_file_path = temp_file
-    .path()
-    .to_str()
-    .context("could not get temporary file path")?;
+  let temp_file = NamedTempFile::new().context("could not create temporary file for bwrap")?;
+  let temp_file_path = temp_file.path().to_str().with_context(|| {
+    format!("temporary file path is not valid UTF-8: {}", temp_file.path().display())
+  })?;
   let args =
     build_args(sandbox_config, launch_config, runtime_env, mount_mappings, temp_file_path)?;
   Ok((args, temp_file))
@@ -495,12 +503,12 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     .stdout(Stdio::inherit())
     .stderr(Stdio::inherit())
     .spawn()
-    .map_err(|e| anyhow::anyhow!("could not spawn bwrap: {}", e))?;
-  let status = cmd.wait()?;
+    .context("could not spawn bwrap")?;
+  let status = cmd.wait().context("could not wait for bwrap")?;
   if status.success() {
     return Ok(());
   }
-  Err(anyhow::anyhow!("the bwrap command exited with non-zero exit code"))
+  Err(anyhow::anyhow!("the bwrap command exited unsuccessfully: {status}"))
 }
 
 /// Checks device binding arguments and temporary-file ownership during argument preparation.
@@ -531,7 +539,7 @@ mod tests {
   fn device_bind_args_reject_non_utf8_paths() {
     let device = PathBuf::from(OsStr::from_bytes(b"/dev/nvidia\xff"));
     let error = get_device_bind_args(&[device.clone()]).unwrap_err();
-    assert_eq!(error.to_string(), format!("device path is not valid utf-8: {}", device.display()));
+    assert_eq!(error.to_string(), format!("device path is not valid UTF-8: {}", device.display()));
   }
 
   #[test]

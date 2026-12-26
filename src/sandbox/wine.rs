@@ -185,7 +185,7 @@ pub fn get_wine_user(wine_prefix: &Path, fallback_user: &str) -> io::Result<Stri
   if first_component_is_invalid || user_components.next().is_some() {
     return Err(io::Error::new(
       io::ErrorKind::InvalidData,
-      "wine user must be a single path component",
+      "Wine user must be a single path component",
     ));
   }
   Ok(user)
@@ -210,7 +210,7 @@ mod tests {
     for user in ["../player", "/player", ".", ""] {
       let error = get_wine_user(prefix.path(), user).err().unwrap();
       assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-      assert_eq!(error.to_string(), "wine user must be a single path component");
+      assert_eq!(error.to_string(), "Wine user must be a single path component");
     }
   }
 
